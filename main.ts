@@ -12,7 +12,7 @@
 // contains no hedge word. Any violation fails the run with a non-zero exit
 // instead of shipping a line the gate would refuse.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const ENTRY =
@@ -62,6 +62,21 @@ export function verifyGate(line: string): void {
   for (const word of HEDGE_WORDS) {
     if (lower.includes(word)) fail(`entry hedges with "${word}"`);
   }
+
+  // Rule 5: the claim must be concrete and falsifiable — a price threshold
+  // (a "$" number) AND a named first-time event ("first ..."), so a reader
+  // in 2027 can check the line and call it wrong.
+  if (!/\$\d[\d,]*/.test(line)) {
+    fail("entry has no concrete price threshold ($ number)");
+  }
+  if (!/first \w+/.test(lower)) {
+    fail("entry names no first-time event to check");
+  }
+
+  // Rule 6: reject the board's easiest cliché — a vague "both will be big".
+  if (/both (will|are|were) (be |get |grow |rise )?(big|huge|enormous|massive)/.test(lower)) {
+    fail("entry is the vague 'both will be big' cliché");
+  }
 }
 
 function main(): void {
@@ -70,7 +85,15 @@ function main(): void {
   const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
   mkdirSync(outDir, { recursive: true });
   // No trailing newline: the gate counts every character in entry.txt.
-  writeFileSync(join(outDir, "entry.txt"), ENTRY, "utf8");
+  const outPath = join(outDir, "entry.txt");
+  writeFileSync(outPath, ENTRY, "utf8");
+
+  // Read-back: what the gate will see must be byte-identical to ENTRY,
+  // and still pass the gate when read from disk.
+  const written = readFileSync(outPath, "utf8");
+  if (written !== ENTRY) fail("entry.txt on disk differs from ENTRY");
+  verifyGate(written);
+  console.error(`verifyGate: OK — ${[...ENTRY].length} characters, 1 line`);
 
   console.log(ENTRY);
 }
